@@ -1,5 +1,5 @@
 // Naikkan angka ini (dan APP_VERSION di app.js) setiap kali ada perubahan file.
-const CACHE = 'keuangan-v16';
+const CACHE = 'keuangan-v17';
 const ASSETS = [
   './',
   './index.html',

@@ -543,13 +543,37 @@
         <input id="loanLender" maxlength="40" autocomplete="off" placeholder="mis. Adira, Kredivo, BCA">
       </label>
       <div class="two">
-        <label>Cicilan per bulan (Rp)
-          <input id="loanAmount" inputmode="numeric" class="money" placeholder="0">
+        <label>Jumlah pinjaman (Rp) <small class="muted">pokok</small>
+          <input id="loanPrincipal" inputmode="numeric" class="money" placeholder="mis. 40.000.000">
         </label>
         <label>Tenor (bulan)
-          <input id="loanTenor" inputmode="numeric" class="money" placeholder="mis. 24">
+          <input id="loanTenor" inputmode="numeric" class="money" placeholder="mis. 36">
         </label>
       </div>
+      <label>Jenis bunga
+        <select id="loanRateType">
+          <option value="none">Tanpa bunga / tidak tahu</option>
+          <option value="flat">Flat</option>
+          <option value="anuitas">Anuitas (cicilan tetap)</option>
+          <option value="menurun">Menurun (cicilan turun)</option>
+        </select>
+        <small class="muted field-hint" id="loanRateHint"></small>
+      </label>
+      <div class="two" id="loanRateRow" hidden>
+        <label>Bunga (%)
+          <input id="loanRate" inputmode="decimal" autocomplete="off" placeholder="mis. 1,5">
+        </label>
+        <label>Per
+          <select id="loanRateUnit">
+            <option value="bulan">bulan</option>
+            <option value="tahun">tahun</option>
+          </select>
+        </label>
+      </div>
+      <label><span id="loanAmountLabel">Cicilan per bulan (Rp)</span>
+        <input id="loanAmount" inputmode="numeric" class="money" placeholder="0">
+        <small class="muted field-hint" id="loanAmountHint"></small>
+      </label>
       <div class="two">
         <label>Sudah dibayar (bulan)
           <input id="loanPaidBefore" inputmode="numeric" class="money" placeholder="0">

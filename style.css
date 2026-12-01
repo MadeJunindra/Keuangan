@@ -772,3 +772,11 @@ body.private .mini b, body.private .loan-sum strong, body.private .loan-meta b {
 .loan { min-width: 0; }
 .loan-meta span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loan-status { max-width: 52%; }
+/* v17: form cicilan dengan bunga */
+#loanRateRow[hidden] { display: none; }
+.field-hint { font-weight: 500; font-size: .74rem; line-height: 1.45; }
+.field-hint:empty { display: none; }
+.link-btn.inline { display: inline; padding: 0; font-size: inherit; }
+#loanAmount[readonly] { opacity: .75; }
+.trade-sum .insight { display: inline-block; margin-top: 4px; color: var(--text); }
+.trade-sum .insight b { color: var(--primary); }

@@ -322,7 +322,7 @@ function renderSummary() {
     // Cicilan dari rekening harian yang jatuh tempo sebelum gajian disisihkan dulu
     const reserve = loans.map((l) => [l, loanStatus(l)])
       .filter(([l, st]) => !st.done && !st.paidThisMonth && daily.some((d) => d.id === l.account) && st.due < date)
-      .reduce((a, [l]) => a + l.amount, 0);
+      .reduce((a, [, st]) => a + st.next, 0);
     const allowance = Math.max(0, (now + spentToday - reserve) / days);
     const left = allowance - spentToday;
     setMoney($('#safeToday'), Math.max(0, Math.round(left)));
@@ -1183,6 +1183,52 @@ $('#indodaxBtn').addEventListener('click', async () => {
 });
 
 // ---------- Cicilan ----------
+// Jenis bunga:
+//  flat    : bunga dihitung dari pokok awal → cicilan = pokok/tenor + pokok × bunga
+//  anuitas : cicilan tetap, porsi bunga dari sisa pokok (menurun), porsi pokok naik (umumnya KPR)
+//  menurun : pokok dibayar rata, bunga dari sisa pokok → cicilan turun tiap bulan (umumnya koperasi)
+//  none    : tanpa bunga / tidak tahu → pakai cicilan yang diisi
+const RATE_LABEL = { flat: 'Flat', anuitas: 'Anuitas', menurun: 'Bunga menurun', none: '' };
+const monthlyRate = (l) => (l.rate ? l.rate / 100 / (l.rateUnit === 'tahun' ? 12 : 1) : 0);
+function calcInstallment(P, n, r, type) {
+  if (!P || !n) return 0;
+  if (type === 'flat') return P / n + P * r;
+  if (type === 'anuitas') return r ? (P * r) / (1 - Math.pow(1 + r, -n)) : P / n;
+  if (type === 'menurun') return P / n + P * r; // bulan pertama
+  return 0;
+}
+// Cicilan ke-k (1 … tenor)
+function installment(l, k) {
+  if (l.rateType === 'menurun' && l.principal) {
+    const pk = l.principal / l.tenor;
+    return Math.round(pk + (l.principal - (k - 1) * pk) * monthlyRate(l));
+  }
+  return l.amount;
+}
+// Sisa pokok setelah k kali bayar (null kalau pokok tidak diisi)
+function principalLeft(l, k) {
+  const P = l.principal; if (!P) return null;
+  const r = monthlyRate(l), n = l.tenor;
+  if (l.rateType === 'anuitas' && r) return Math.max(0, P * Math.pow(1 + r, k) - l.amount * ((Math.pow(1 + r, k) - 1) / r));
+  return Math.max(0, P - (P / n) * k);
+}
+// Rincian cicilan ke-k: berapa yang pokok, berapa yang bunga
+function splitOf(l, k) {
+  const P = l.principal, r = monthlyRate(l); if (!P || !r || l.rateType === 'none') return null;
+  const total = installment(l, k);
+  const bunga = l.rateType === 'flat' ? P * r : principalLeft(l, k - 1) * r;
+  return { pokok: Math.round(total - bunga), bunga: Math.round(bunga) };
+}
+// Bunga sebenarnya dari pokok, cicilan tetap, dan tenor (kalau bunga tidak diketahui)
+function impliedRates(P, M, n) {
+  if (!P || !M || !n || M * n <= P) return null;
+  const flat = (M * n - P) / (P * n);
+  let lo = 0, hi = 1; // cari bunga efektif per bulan (anuitas) dengan bisection
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; ((P * mid) / (1 - Math.pow(1 + mid, -n)) > M ? (hi = mid) : (lo = mid)); }
+  return { flatMonth: flat * 100, effYear: (Math.pow(1 + lo, 12) - 1) * 100 };
+}
+const pct = (v) => `${v.toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`;
+
 const loanPayments = (l) => txs.filter((t) => t.loan === l.id);
 // Status cicilan: berapa yang sudah dibayar, jatuh tempo berikutnya, terlambat atau tidak
 function loanStatus(l) {
@@ -1196,15 +1242,18 @@ function loanStatus(l) {
   const due = paidThisMonth ? at(today.getFullYear(), today.getMonth() + 1) : at(today.getFullYear(), today.getMonth());
   const days = Math.round((due - today) / 864e5);
   const left = Math.max(0, l.tenor - paid);
+  let remaining = 0; for (let k = paid + 1; k <= l.tenor; k++) remaining += installment(l, k);
+  const next = done ? 0 : installment(l, paid + 1);
   // Perkiraan bulan lunas: sisa pembayaran dihitung mulai jatuh tempo berikutnya
   const end = left ? new Date(due.getFullYear(), due.getMonth() + left - 1, 1) : null;
-  return { paid, done, left, remaining: left * l.amount, paidThisMonth, due, days, end, overdue: !done && !paidThisMonth && days < 0 };
+  return { paid, done, left, remaining, next, pokokLeft: principalLeft(l, paid), paidThisMonth, due, days, end,
+    overdue: !done && !paidThisMonth && days < 0 };
 }
 const dFmt = (d, opt = { day: 'numeric', month: 'short' }) => d.toLocaleDateString('id-ID', opt);
 function loanLabel(st) {
   if (st.done) return ['done', '🎉 Lunas'];
   if (st.overdue) return ['late', `Terlambat ${-st.days} hari`];
-  if (st.paidThisMonth) return ['ok', `✓ Bulan ini dibayar · berikutnya ${dFmt(st.due)}`];
+  if (st.paidThisMonth) return ['ok', `✓ Dibayar · lanjut ${dFmt(st.due)}`];
   if (st.days === 0) return ['soon', 'Jatuh tempo hari ini'];
   if (st.days <= 7) return ['soon', `Jatuh tempo ${st.days} hari lagi`];
   return ['', `Jatuh tempo ${dFmt(st.due)}`];
@@ -1212,24 +1261,27 @@ function loanLabel(st) {
 const loanOrder = (a, b) => (a.st.done - b.st.done) || (b.st.overdue - a.st.overdue) || (a.st.paidThisMonth - b.st.paidThisMonth) || (a.st.due - b.st.due);
 function loanCard(l, st, compact = false) {
   const [cls, label] = loanLabel(st);
-  const pct = Math.min(100, Math.round((st.paid / l.tenor) * 100));
+  const pctPaid = Math.min(100, Math.round((st.paid / l.tenor) * 100));
   const canPay = !st.done && !st.paidThisMonth;
+  const shown = st.done ? installment(l, l.tenor) : st.next;
+  const info = [l.lender, `${fmt(shown)}/bln`, RATE_LABEL[l.rateType] && l.rate ? `${RATE_LABEL[l.rateType]} ${pct(l.rate)}/${l.rateUnit === 'tahun' ? 'thn' : 'bln'}` : ''].filter(Boolean).join(' · ');
   return `<div class="loan ${st.done ? 'is-done' : ''} ${compact ? 'compact' : ''}" data-loan="${l.id}" tabindex="0">
     <div class="loan-top">
       <span class="loan-ico">${esc(l.icon || '💳')}</span>
-      <span class="loan-info"><b>${esc(l.name)}</b><small>${esc([l.lender, `${fmt(l.amount)}/bln`].filter(Boolean).join(' · '))}</small></span>
+      <span class="loan-info"><b>${esc(l.name)}</b><small>${esc(info)}</small></span>
       <span class="loan-status ${cls}">${label}</span>
     </div>
-    ${compact ? '' : `<div class="bar"><i style="width:${pct}%"></i></div>
+    ${compact ? '' : `<div class="bar"><i style="width:${pctPaid}%"></i></div>
     <div class="loan-meta"><span>${st.paid} dari ${l.tenor} bulan</span><span>${st.done ? 'Selesai' : `Sisa <b class="money-val">${fmt(st.remaining)}</b>`}</span></div>
+    ${st.pokokLeft !== null && !st.done ? `<div class="loan-meta muted-line"><span>Sisa pokok</span><span class="money-val">${fmt(Math.round(st.pokokLeft))}</span></div>` : ''}
     ${st.end && !st.done ? `<div class="loan-meta muted-line"><span>Perkiraan lunas</span><span>${dFmt(st.end, { month: 'long', year: 'numeric' })}</span></div>` : ''}`}
-    ${canPay ? `<button class="btn-primary pay-btn" data-pay="${l.id}">Bayar ${fmt(l.amount)}</button>` : ''}
+    ${canPay ? `<button class="btn-primary pay-btn" data-pay="${l.id}">Bayar ${fmt(st.next)}</button>` : ''}
   </div>`;
 }
 function renderLoans() {
   const items = loans.map((l) => ({ l, st: loanStatus(l) })).sort(loanOrder);
   const active = items.filter((x) => !x.st.done);
-  setMoney($('#loanMonthly'), active.reduce((a, x) => a + x.l.amount, 0));
+  setMoney($('#loanMonthly'), active.reduce((a, x) => a + x.st.next, 0));
   setMoney($('#loanLeft'), active.reduce((a, x) => a + x.st.remaining, 0));
   const next = active.find((x) => !x.st.paidThisMonth);
   $('#loanSumFoot').innerHTML = items.length
@@ -1251,7 +1303,7 @@ function payLoan(id) {
   const st = loanStatus(l);
   const acc = accById(l.account) ? l.account : payrollAcc().id;
   const tid = uid(); freshId = tid;
-  txs.push({ id: tid, created: Date.now(), type: 'out', category: 'cicilan', loan: l.id, amount: l.amount, account: acc,
+  txs.push({ id: tid, created: Date.now(), type: 'out', category: 'cicilan', loan: l.id, amount: st.next, account: acc,
     date: todayISO(), note: `${l.name} · ke-${st.paid + 1}/${l.tenor}` });
   save(); render(); buzz();
   if (st.paid + 1 >= l.tenor) { confetti(140); setTimeout(() => toast(`🎉 ${l.name} LUNAS! Selamat!`), 300); }
@@ -1268,24 +1320,72 @@ $('#loans').addEventListener('click', onLoanClick);
 $('#homeLoans').addEventListener('click', onLoanClick);
 $('#addLoanBtn').addEventListener('click', () => openLoanForm());
 
-// Form cicilan
-let editingLoanId = null;
-function loanFormSummary() {
-  const amount = num($('#loanAmount').value), tenor = num($('#loanTenor').value), before = num($('#loanPaidBefore').value);
-  if (!amount || !tenor) { $('#loanSummary').innerHTML = ''; return; }
+// ---------- Form cicilan ----------
+let editingLoanId = null, amountManual = false;
+// Data form sebagai objek cicilan sementara (untuk dihitung)
+function loanDraft() {
+  return {
+    principal: num($('#loanPrincipal').value), tenor: num($('#loanTenor').value),
+    rateType: $('#loanRateType').value, rate: parseDec($('#loanRate').value), rateUnit: $('#loanRateUnit').value,
+    amount: num($('#loanAmount').value), paidBefore: num($('#loanPaidBefore').value),
+  };
+}
+function loanFormUpdate() {
+  const d = loanDraft(), r = monthlyRate(d), type = d.rateType;
+  $('#loanRateRow').hidden = type === 'none';
+  $('#loanRateHint').textContent = {
+    none: 'Isi cicilan per bulan saja. Kalau jumlah pinjaman diisi, aplikasi menghitung bunga sebenarnya.',
+    flat: 'Bunga dihitung dari pinjaman awal setiap bulan. Cicilan sama terus. Umum di leasing motor/mobil & KTA.',
+    anuitas: 'Cicilan sama terus, tapi porsi bunganya makin kecil dan porsi pokok makin besar. Umum di KPR.',
+    menurun: 'Pokok dibayar rata, bunga dari sisa pinjaman — cicilan makin kecil tiap bulan. Umum di koperasi.',
+  }[type];
+  const auto = type !== 'none' && d.principal && d.tenor && (r || type !== 'flat');
+  // Bunga menurun: cicilan beda tiap bulan, jadi selalu dihitung
+  $('#loanAmount').readOnly = type === 'menurun';
+  $('#loanAmountLabel').textContent = type === 'menurun' ? 'Cicilan bulan pertama (Rp)' : 'Cicilan per bulan (Rp)';
+  const calc = auto ? Math.round(calcInstallment(d.principal, d.tenor, r, type)) : 0;
+  if (calc && (!amountManual || type === 'menurun')) { $('#loanAmount').value = money(calc); d.amount = calc; }
+  $('#loanAmountHint').innerHTML = type === 'menurun' ? 'Dihitung otomatis, turun setiap bulan.'
+    : calc ? (amountManual && d.amount !== calc
+      ? `Hitungan: ${fmt(calc)} · <button type="button" class="link-btn inline" id="useCalc">pakai hitungan</button> (beda biasanya karena biaya admin/asuransi)`
+      : 'Dihitung otomatis — boleh diubah kalau tagihanmu beda.') : '';
+
+  if (!d.tenor || (!d.amount && type !== 'menurun')) { $('#loanSummary').innerHTML = ''; return; }
+  const l = { ...d, rate: d.rate || 0 };
   const extra = editingLoanId ? loanPayments(loans.find((x) => x.id === editingLoanId)).length : 0;
-  const left = Math.max(0, tenor - before - extra);
-  $('#loanSummary').innerHTML = `Total ${fmt(amount * tenor)} dalam ${tenor} bulan` +
-    `<br>Sisa <b>${left} bulan · ${fmt(left * amount)}</b>` + (before + extra > tenor ? '<span class="warn">⚠️ Sudah dibayar melebihi tenor.</span>' : '');
+  const paid = d.paidBefore + extra;
+  let total = 0, rest = 0;
+  for (let k = 1; k <= d.tenor; k++) { const v = installment(l, k); total += v; if (k > paid) rest += v; }
+  const lines = [`Total bayar <b>${fmt(total)}</b> dalam ${d.tenor} bulan`];
+  if (d.principal) lines.push(`Total bunga & biaya <b>${fmt(Math.max(0, total - d.principal))}</b>${total > d.principal ? ` (${pct(((total - d.principal) / d.principal) * 100)} dari pinjaman)` : ''}`);
+  if (type === 'menurun') lines.push(`Cicilan ke-1 ${fmt(installment(l, 1))} → terakhir ${fmt(installment(l, d.tenor))}`);
+  if (paid < d.tenor) {
+    lines.push(`Sisa <b>${d.tenor - paid} bulan · ${fmt(rest)}</b>`);
+    const sp = splitOf(l, paid + 1);
+    if (sp) lines.push(`Cicilan berikutnya: pokok ${fmt(sp.pokok)} + bunga ${fmt(sp.bunga)}`);
+  }
+  // Bunga sebenarnya kalau bunga tidak diisi
+  if (d.principal && type !== 'menurun' && !d.rate) {
+    const im = impliedRates(d.principal, d.amount, d.tenor);
+    if (im) lines.push(`<span class="insight">💡 Bunga sebenarnya ≈ <b>${pct(im.flatMonth)}/bulan flat</b> atau <b>${pct(im.effYear)}/tahun efektif</b></span>`);
+  }
+  if (paid > d.tenor) lines.push('<span class="warn">⚠️ Sudah dibayar melebihi tenor.</span>');
+  $('#loanSummary').innerHTML = lines.join('<br>');
 }
 function openLoanForm(l = null) {
   editingLoanId = l?.id || null;
+  // Cicilan lama (sebelum ada hitungan bunga) dianggap diisi manual
+  amountManual = !!l && (l.amountManual ?? true);
   $('#loanTitle').textContent = l ? 'Ubah cicilan' : 'Tambah cicilan';
   $('#loanIcon').value = l?.icon || '💳';
   $('#loanName').value = l?.name || '';
   $('#loanLender').value = l?.lender || '';
-  $('#loanAmount').value = money(l?.amount);
+  $('#loanPrincipal').value = money(l?.principal);
   $('#loanTenor').value = money(l?.tenor);
+  $('#loanRateType').value = l?.rateType || 'none';
+  $('#loanRate').value = l?.rate ? decInput(l.rate) : '';
+  $('#loanRateUnit').value = l?.rateUnit || 'bulan';
+  $('#loanAmount').value = money(l?.amount);
   $('#loanPaidBefore').value = money(l?.paidBefore);
   const due = l?.due || new Date().getDate();
   $('#loanDue').innerHTML = Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === due ? 'selected' : ''}>Tanggal ${d}</option>`).join('');
@@ -1293,25 +1393,31 @@ function openLoanForm(l = null) {
   $('#loanPaidThisMonth').checked = l?.paidMonth === monthKey(new Date());
   $('#loanPaidThisMonth').closest('label').hidden = !!(l && loanPayments(l).some((t) => t.date.startsWith(monthKey(new Date()))));
   $('#loanDeleteBtn').hidden = !l;
-  loanFormSummary();
+  loanFormUpdate();
   $('#loanDialog').showModal();
   if (!l) setTimeout(() => $('#loanName').focus(), 300);
 }
-['#loanAmount', '#loanTenor', '#loanPaidBefore'].forEach((s) => $(s).addEventListener('input', loanFormSummary));
+['#loanPrincipal', '#loanTenor', '#loanRate', '#loanPaidBefore'].forEach((s) => $(s).addEventListener('input', loanFormUpdate));
+['#loanRateType', '#loanRateUnit'].forEach((s) => ['change', 'input'].forEach((ev) => $(s).addEventListener(ev, loanFormUpdate)));
+$('#loanAmount').addEventListener('input', () => { amountManual = true; loanFormUpdate(); });
+$('#loanAmountHint').addEventListener('click', (e) => { if (e.target.id === 'useCalc') { amountManual = false; loanFormUpdate(); } });
 $('#loanIcons').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $('#loanIcon').value = b.textContent; });
 $('#loanForm').addEventListener('submit', (e) => {
   const fail = (msg, sel) => { e.preventDefault(); toast(msg); $(sel).focus(); };
+  loanFormUpdate();
   const name = $('#loanName').value.trim();
-  const amount = num($('#loanAmount').value), tenor = num($('#loanTenor').value), paidBefore = num($('#loanPaidBefore').value);
+  const d = loanDraft();
   if (!name) return fail('Isi nama cicilan', '#loanName');
-  if (!amount) return fail('Isi cicilan per bulan', '#loanAmount');
-  if (!tenor) return fail('Isi tenor (berapa bulan)', '#loanTenor');
-  if (paidBefore > tenor) return fail('"Sudah dibayar" tidak boleh melebihi tenor', '#loanPaidBefore');
+  if (!d.tenor) return fail('Isi tenor (berapa bulan)', '#loanTenor');
+  if (d.rateType === 'menurun' && (!d.principal || !d.rate)) return fail('Bunga menurun butuh jumlah pinjaman dan bunga', d.principal ? '#loanRate' : '#loanPrincipal');
+  if (!d.amount) return fail('Isi cicilan per bulan, atau isi jumlah pinjaman + bunga', '#loanAmount');
+  if (d.paidBefore > d.tenor) return fail('"Sudah dibayar" tidak boleh melebihi tenor', '#loanPaidBefore');
   const key = monthKey(new Date());
   const old = editingLoanId && loans.find((x) => x.id === editingLoanId);
   const data = {
     name, icon: [...($('#loanIcon').value.trim() || '💳')].slice(0, 2).join(''), lender: $('#loanLender').value.trim(),
-    amount, tenor, paidBefore, due: Number($('#loanDue').value), account: $('#loanAccount').value,
+    principal: d.principal || 0, tenor: d.tenor, rateType: d.rateType, rate: d.rateType === 'none' ? 0 : d.rate || 0, rateUnit: d.rateUnit,
+    amount: d.amount, amountManual, paidBefore: d.paidBefore, due: Number($('#loanDue').value), account: $('#loanAccount').value,
     paidMonth: $('#loanPaidThisMonth').checked ? key : (old?.paidMonth === key ? null : old?.paidMonth || null),
   };
   if (old) Object.assign(old, data); else loans.push({ id: uid(), created: Date.now(), ...data });
@@ -1423,7 +1529,7 @@ $('#importFile').addEventListener('change', async (e) => {
 });
 
 // ---------- PWA ----------
-const APP_VERSION = '16 · 1 Des 2026';
+const APP_VERSION = '17 · 1 Des 2026';
 $('#appVersion').textContent = APP_VERSION;
 let swReg = null;
 if ('serviceWorker' in navigator) {
