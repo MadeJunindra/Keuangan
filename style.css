@@ -1,11 +1,3 @@
-@font-face {
-  font-family: 'Plus Jakarta Sans';
-  font-style: normal;
-  font-weight: 400 800;
-  font-display: swap;
-  src: url(fonts/plus-jakarta-sans.woff2) format('woff2');
-}
-
 :root {
   --bg: #f6f5f1;
   --surface: #ffffff;
@@ -58,7 +50,8 @@
 html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Font sans-serif bawaan perangkat: SF Pro di iPhone, Roboto di Android, Segoe UI di Windows */
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   background: var(--bg);
   color: var(--text);
   padding-bottom: calc(110px + env(safe-area-inset-bottom));
@@ -614,3 +607,6 @@ body.private .invest-split span { filter: blur(8px); }
 body.private .hold-tx > b { filter: blur(8px); }
 .trade-sum .warn { display: block; color: var(--danger); margin-top: 6px; }
 .trade-sum .warn b { color: var(--danger); }
+.mode-btn { justify-self: start; font-size: .85rem; font-weight: 600; padding: 0; margin-top: -6px; text-align: left; }
+.mode-btn b { font-weight: 800; }
+.mode-btn[hidden] { display: none; }

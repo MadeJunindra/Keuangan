@@ -778,7 +778,14 @@ function parseDec(s) {
 }
 const decInput = (n) => (n ? Number(n).toLocaleString('id-ID', { maximumFractionDigits: 10, useGrouping: false }) : '');
 const qtyOf = () => (tKind() === 'kripto' ? parseDec($('#tLots').value) : num($('#tLots').value));
-const priceOf = () => (tKind() === 'kripto' ? parseDec($('#tPrice').value) : num($('#tPrice').value));
+// Kolom harga bisa diisi "harga per koin/lembar" atau "total yang dibayar" (seperti di struk)
+let priceMode = 'unit';
+const rawPrice = () => (tKind() === 'kripto' ? parseDec($('#tPrice').value) : num($('#tPrice').value));
+const priceOf = () => {
+  if (priceMode !== 'total') return rawPrice();
+  const u = unitsOf(tKind(), qtyOf());
+  return u ? rawPrice() / u : 0;
+};
 const quoteOf = () => (tKind() === 'kripto' && tType() !== 'div' ? $('#tQuote').value : 'IDR');
 const rateOf = () => (quoteOf() === 'USDT' ? num($('#tRate').value) : 1);
 // Nilai transaksi dalam Rupiah
@@ -816,14 +823,24 @@ function applyTradeType() {
 }
 function autoFee() {
   const type = tType(); if (type === 'div') return;
-  if ($('#tAccount').value === EXISTING) { $('#tFee').value = ''; return; }
+  // Aset lama & mode total: biaya sudah termasuk di angka yang diisi
+  if ($('#tAccount').value === EXISTING || priceMode === 'total') { $('#tFee').value = ''; return; }
   $('#tFee').value = money(Math.round(grossOf() * FEE[tKind()][type]));
 }
 function syncQuoteUI() {
   const kind = tKind(), isDiv = tType() === 'div', isExisting = $('#tAccount').value === EXISTING;
   $('#tQuoteRow').hidden = kind !== 'kripto' || isDiv;
   $('#tRateWrap').hidden = quoteOf() !== 'USDT';
-  $('#tPriceLabel').textContent = `${isExisting ? 'Harga rata-rata' : 'Harga'} / ${kind === 'kripto' ? `koin (${quoteOf() === 'USDT' ? 'USDT' : 'Rp'})` : 'lembar'}`;
+  const cur = kind === 'kripto' && quoteOf() === 'USDT' ? 'USDT' : 'Rp';
+  $('#tPriceLabel').textContent = priceMode === 'total'
+    ? `Total ${tType() === 'sell' ? 'diterima' : 'dibayar'} (${cur})`
+    : `${isExisting ? 'Harga rata-rata' : 'Harga'} / ${kind === 'kripto' ? `koin (${cur})` : 'lembar'}`;
+  $('#tModeBtn').hidden = isDiv;
+  const modeHtml = priceMode === 'total'
+    ? '↩︎ Isi <b>harga per ' + (kind === 'kripto' ? 'koin' : 'lembar') + '</b> saja'
+    : `🧾 Lihat struk? Isi <b>total yang ${tType() === 'sell' ? 'diterima' : 'dibayar'}</b> saja`;
+  // Hanya ganti isi tombol kalau berubah: mengganti isinya saat sedang diketuk membuat ketukan hilang
+  if ($('#tModeBtn').innerHTML !== modeHtml) $('#tModeBtn').innerHTML = modeHtml;
   if (quoteOf() === 'USDT' && !$('#tRate').value && fxRate()) $('#tRate').value = money(fxRate());
 }
 function updateTradeSummary() {
@@ -837,9 +854,9 @@ function updateTradeSummary() {
   const usdt = quoteOf() === 'USDT', rate = rateOf();
   if (usdt && !rate) { $('#tSummary').innerHTML = 'Isi <b>kurs 1 USDT</b> dalam Rupiah supaya nilainya bisa dihitung.'; return; }
   const gross = grossOf();
-  const calc = kind === 'kripto'
+  const calc = (priceMode === 'total' ? `Harga per ${kind === 'kripto' ? 'koin' : 'lembar'} jadi <b>${fmtPrice(price)}${usdt ? ' USDT' : ''}</b><br>` : '') + (kind === 'kripto'
     ? `${fmtDec(q)} ${esc(code || 'koin')} × ${fmtPrice(price)}${usdt ? ` USDT × Rp${rate.toLocaleString('id-ID')}` : ''}`
-    : `${fmtDec(q)} lot × 100 × ${fmtPrice(price)}`;
+    : `${fmtDec(q)} lot × 100 × ${fmtPrice(price)}`);
   const usdHint = kind === 'kripto' && !usdt && gross < 10000 && price < 1000000
     ? `<span class="warn">⚠️ Modalnya cuma ${fmt(gross)}. Kalau harga ini dalam USDT/dolar, ubah <b>Dibeli pakai</b> ke <b>USDT</b>.</span>` : '';
   if (type === 'buy' && $('#tAccount').value === EXISTING) {
@@ -864,7 +881,7 @@ function tradeAccOptions(type, selected) {
 }
 function openTrade(type = 'buy', tx = null, code = '', existing = false, kind = 'saham') {
   kind = tx?.kind || kind;
-  editingTradeId = tx?.id || null; feeTouched = !!tx; quoteTouched = !!tx;
+  editingTradeId = tx?.id || null; feeTouched = !!tx; quoteTouched = !!tx; priceMode = 'unit';
   document.querySelector(`input[name="tkind"][value="${kind}"]`).checked = true;
   document.querySelector(`input[name="ttype"][value="${type}"]`).checked = true;
   $('#tradeTitle').textContent = tx ? 'Ubah transaksi investasi' : existing ? 'Masukkan aset lama' : 'Transaksi investasi';
@@ -904,6 +921,14 @@ $('#holdings').addEventListener('click', (e) => {
 });
 $('#existingBtn').addEventListener('click', () => openTrade('buy', null, '', true));
 ['#tLots', '#tPrice', '#tRate'].forEach((sel) => $(sel).addEventListener('input', () => { if (!feeTouched) autoFee(); updateTradeSummary(); }));
+$('#tModeBtn').addEventListener('click', () => {
+  const u = unitsOf(tKind(), qtyOf()), v = rawPrice();
+  const fmtIn = (n) => (tKind() === 'kripto' ? decInput(Math.round(n * 1e8) / 1e8) : money(Math.round(n)));
+  if (priceMode === 'unit') { priceMode = 'total'; if (v && u) $('#tPrice').value = fmtIn(v * u); }
+  else { priceMode = 'unit'; if (v && u) $('#tPrice').value = fmtIn(v / u); }
+  if (!feeTouched || priceMode === 'total') { feeTouched = false; autoFee(); }
+  updateTradeSummary(); $('#tPrice').focus();
+});
 ['change', 'input'].forEach((ev) => $('#tQuote').addEventListener(ev, () => { quoteTouched = true; if (!feeTouched) autoFee(); updateTradeSummary(); }));
 // Pengaman untuk iPhone: sinkronkan juga saat pilihan ditutup atau saat mengetuk bagian lain form
 ['blur', 'focusout'].forEach((ev) => $('#tQuote').addEventListener(ev, () => { if (!feeTouched) autoFee(); updateTradeSummary(); }));
@@ -1201,7 +1226,7 @@ $('#importFile').addEventListener('change', async (e) => {
 });
 
 // ---------- PWA ----------
-const APP_VERSION = '13 · 18 Nov 2026';
+const APP_VERSION = '15 · 1 Des 2026';
 $('#appVersion').textContent = APP_VERSION;
 let swReg = null;
 if ('serviceWorker' in navigator) {

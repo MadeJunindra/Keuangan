@@ -1,12 +1,11 @@
 // Naikkan angka ini (dan APP_VERSION di app.js) setiap kali ada perubahan file.
-const CACHE = 'keuangan-v13';
+const CACHE = 'keuangan-v15';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './manifest.json',
-  './fonts/plus-jakarta-sans.woff2',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
