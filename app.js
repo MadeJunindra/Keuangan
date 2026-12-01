@@ -15,6 +15,7 @@ const CATEGORIES = {
     ['hiburan', '🎬', 'Hiburan'],
     ['pendidikan', '📚', 'Pendidikan'],
     ['darurat', '🚨', 'Keperluan Darurat'],
+    ['cicilan', '💳', 'Cicilan'],
     ['lainnya-out', '📦', 'Lainnya'],
   ],
   // Sumber pemasukan: [id, ikon, nama, rekening tujuan default]. Bisa diubah pengguna.
@@ -59,6 +60,8 @@ let txs = loadJSON(STORE_KEY) || [];
 const STOCK_KEY = 'keuangan.stocks.v1';           // harga terakhir per kode saham
 let stocks = loadJSON(STOCK_KEY) || {};
 const PAYDAY_KEY = 'keuangan.payday';
+const LOAN_KEY = 'keuangan.loans.v1';             // cicilan
+let loans = loadJSON(LOAN_KEY) || [];
 const EXISTING = '__existing'; // saham yang sudah dimiliki sebelum pakai aplikasi: tidak memotong saldo kas
 migrate();
 let view = new Date(); view.setDate(1);
@@ -75,6 +78,7 @@ function save() {
     localStorage.setItem(ACC_KEY, JSON.stringify(accounts));
     localStorage.setItem(SRC_KEY, JSON.stringify(CATEGORIES.in));
     localStorage.setItem(STOCK_KEY, JSON.stringify(stocks));
+    localStorage.setItem(LOAN_KEY, JSON.stringify(loans));
   } catch { toast('Gagal menyimpan data'); }
 }
 // Transaksi dari versi lama belum punya rekening: masukkan ke rekening payroll.
@@ -252,7 +256,7 @@ function initials(a) {
 // ---------- Render ----------
 let animateList = true, freshId = null, reached = null;
 
-function render() { renderSummary(); renderList(); }
+function render() { renderSummary(); renderList(); renderLoans(); renderProfile(); }
 
 function renderSummary() {
   const key = monthKey(view);
@@ -315,7 +319,11 @@ function renderSummary() {
       .reduce((a, t) => a + t.amount, 0);
     const now = daily.reduce((a, d) => a + bal[d.id], 0);
     const { days, date } = daysToPayday();
-    const allowance = Math.max(0, (now + spentToday) / days);
+    // Cicilan dari rekening harian yang jatuh tempo sebelum gajian disisihkan dulu
+    const reserve = loans.map((l) => [l, loanStatus(l)])
+      .filter(([l, st]) => !st.done && !st.paidThisMonth && daily.some((d) => d.id === l.account) && st.due < date)
+      .reduce((a, [l]) => a + l.amount, 0);
+    const allowance = Math.max(0, (now + spentToday - reserve) / days);
     const left = allowance - spentToday;
     setMoney($('#safeToday'), Math.max(0, Math.round(left)));
     $('#safeToday').classList.toggle('over', left < 0);
@@ -325,8 +333,12 @@ function renderSummary() {
     const dfmt = date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
     $('#safeInfo').innerHTML = left < 0
       ? `Hari ini sudah lewat <b>${fmt(Math.round(-left))}</b> dari jatah ${fmt(Math.round(allowance))}. Besok jatahnya menyesuaikan.`
-      : `Jatah ${fmt(Math.round(allowance))}/hari dari saldo ${esc(daily.map((d) => d.name).join(' + '))} ${fmt(now)} sampai gajian ${dfmt}${spentToday ? ` · terpakai hari ini ${fmt(spentToday)}` : ''}.`;
+      : `Jatah ${fmt(Math.round(allowance))}/hari dari saldo ${esc(daily.map((d) => d.name).join(' + '))} ${fmt(now)} sampai gajian ${dfmt}${reserve ? ` · sudah disisihkan cicilan ${fmt(reserve)}` : ''}${spentToday ? ` · terpakai hari ini ${fmt(spentToday)}` : ''}.`;
   }
+  // Ringkasan bulan berjalan di beranda
+  const nowKey = monthKey(new Date());
+  setMoney($('#homeIn'), txs.filter((t) => isIncome(t) && t.date.startsWith(nowKey)).reduce((a, t) => a + t.amount, 0));
+  setMoney($('#homeOut'), txs.filter((t) => t.type === 'out' && t.date.startsWith(nowKey)).reduce((a, t) => a + t.amount, 0));
   const avgOut = avgMonthlyOut();
 
   // Rekening
@@ -424,6 +436,9 @@ function renderList() {
   list.innerHTML = html;
   animateList = false; freshId = null;
   $('#empty').hidden = shown.length > 0;
+  const recent = [...txs].sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created).slice(0, 5);
+  $('#recentList').innerHTML = recent.map((t) => txRow(t)).join('');
+  $('#recentEmpty').hidden = recent.length > 0;
   $('#emptyText').textContent = q ? 'Tidak ada yang cocok.' : 'Belum ada transaksi bulan ini.';
 }
 
@@ -571,12 +586,19 @@ $('#deleteBtn').addEventListener('click', () => {
 });
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 
-$('#addBtn').addEventListener('click', () => openForm());
-$('#list').addEventListener('click', (e) => {
+// Tombol + mengikuti halaman yang sedang dibuka
+$('#addBtn').addEventListener('click', () => {
+  if (page === 'investasi') openTrade('buy');
+  else if (page === 'cicilan') openLoanForm();
+  else openForm();
+});
+function onTxClick(e) {
   const li = e.target.closest('.tx'); if (!li) return;
   const t = txs.find((x) => x.id === li.dataset.id);
   if (STOCK_TYPES.includes(t.type)) openTrade(t.type, t); else openForm(t);
-});
+}
+$('#list').addEventListener('click', onTxClick);
+$('#recentList').addEventListener('click', onTxClick);
 $('#list').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.closest('.tx')?.click(); });
 $('#chips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-filter]'); if (b) { filterAcc = b.dataset.filter; animateList = true; renderList(); }
@@ -593,6 +615,11 @@ document.querySelectorAll('[data-quick]').forEach((b) => b.addEventListener('cli
 // Nama pengguna: ditanya sekali saat pertama buka, bisa diubah dengan mengetuk nama
 const NAME_KEY = 'keuangan.name';
 function getName() { try { return localStorage.getItem(NAME_KEY); } catch { return null; } }
+function renderProfile() {
+  $('#profileName').textContent = getName() || 'Belum diisi — ketuk untuk mengisi';
+  $('#profilePayday').textContent = `Gajian tanggal ${getPayday()} · ketuk untuk mengubah`;
+}
+$('#profileBtn').addEventListener('click', () => openNameForm(false));
 function showName() {
   const n = getName();
   $('#userName').textContent = n || 'Keuangan';
@@ -636,11 +663,35 @@ function applyPrivacy(on) {
   $('#privacyBtn use').setAttribute('href', on ? '#i-eye-off' : '#i-eye');
 }
 applyPrivacy(localStorage.getItem('keuangan.private') === '1');
-$('#privacyBtn').addEventListener('click', () => {
+function togglePrivacy() {
   const on = !document.body.classList.contains('private');
   applyPrivacy(on); buzz();
   try { localStorage.setItem('keuangan.private', on ? '1' : '0'); } catch {}
-});
+}
+$('#privacyBtn').addEventListener('click', togglePrivacy);
+$('#privacyRow').addEventListener('click', togglePrivacy);
+
+// ---------- Navigasi menu ----------
+const PAGES = ['home', 'transaksi', 'investasi', 'cicilan', 'lainnya'];
+let page = 'home';
+function showPage(p) {
+  if (!PAGES.includes(p)) p = 'home';
+  const changed = p !== page; page = p;
+  document.querySelectorAll('.page').forEach((s) => { s.hidden = s.dataset.page !== p; });
+  document.querySelectorAll('[data-tab]').forEach((b) => (b.dataset.tab === p ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+  $('#addBtn').hidden = p === 'lainnya';
+  $('#addBtn').setAttribute('aria-label', { investasi: 'Transaksi investasi', cicilan: 'Tambah cicilan' }[p] || 'Tambah transaksi');
+  if (changed) { scrollTo({ top: 0 }); if (p === 'transaksi') { animateList = true; renderList(); } }
+  if (location.hash.slice(1) !== p) history.replaceState(null, '', p === 'home' ? location.pathname : `#${p}`);
+}
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { showPage(b.dataset.tab); buzz(); }));
+document.addEventListener('click', (e) => { const g = e.target.closest('[data-goto]'); if (g) showPage(g.dataset.goto); });
+addEventListener('hashchange', () => showPage(location.hash.slice(1)));
+// Sub-menu Riwayat / Analisis di halaman Transaksi
+document.querySelectorAll('[data-sub]').forEach((b) => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-sub]').forEach((x) => x.setAttribute('aria-selected', x === b));
+  document.querySelectorAll('[data-subpage]').forEach((x) => { x.hidden = x.dataset.subpage !== b.dataset.sub; });
+}));
 // Ketuk area gelap di luar sheet untuk menutup
 document.querySelectorAll('dialog.sheet').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
 
@@ -1131,6 +1182,149 @@ $('#indodaxBtn').addEventListener('click', async () => {
   toast(ok ? `${ok} harga kripto diambil dari Indodax — ketuk Simpan` : 'Gagal mengambil harga dari Indodax. Isi manual saja.');
 });
 
+// ---------- Cicilan ----------
+const loanPayments = (l) => txs.filter((t) => t.loan === l.id);
+// Status cicilan: berapa yang sudah dibayar, jatuh tempo berikutnya, terlambat atau tidak
+function loanStatus(l) {
+  const pays = loanPayments(l);
+  const paid = (l.paidBefore || 0) + pays.length;
+  const done = paid >= l.tenor;
+  const now = new Date(), today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const key = monthKey(today);
+  const paidThisMonth = l.paidMonth === key || pays.some((t) => t.date.startsWith(key));
+  const at = (y, m) => new Date(y, m, Math.min(l.due, new Date(y, m + 1, 0).getDate()));
+  const due = paidThisMonth ? at(today.getFullYear(), today.getMonth() + 1) : at(today.getFullYear(), today.getMonth());
+  const days = Math.round((due - today) / 864e5);
+  const left = Math.max(0, l.tenor - paid);
+  // Perkiraan bulan lunas: sisa pembayaran dihitung mulai jatuh tempo berikutnya
+  const end = left ? new Date(due.getFullYear(), due.getMonth() + left - 1, 1) : null;
+  return { paid, done, left, remaining: left * l.amount, paidThisMonth, due, days, end, overdue: !done && !paidThisMonth && days < 0 };
+}
+const dFmt = (d, opt = { day: 'numeric', month: 'short' }) => d.toLocaleDateString('id-ID', opt);
+function loanLabel(st) {
+  if (st.done) return ['done', '🎉 Lunas'];
+  if (st.overdue) return ['late', `Terlambat ${-st.days} hari`];
+  if (st.paidThisMonth) return ['ok', `✓ Bulan ini dibayar · berikutnya ${dFmt(st.due)}`];
+  if (st.days === 0) return ['soon', 'Jatuh tempo hari ini'];
+  if (st.days <= 7) return ['soon', `Jatuh tempo ${st.days} hari lagi`];
+  return ['', `Jatuh tempo ${dFmt(st.due)}`];
+}
+const loanOrder = (a, b) => (a.st.done - b.st.done) || (b.st.overdue - a.st.overdue) || (a.st.paidThisMonth - b.st.paidThisMonth) || (a.st.due - b.st.due);
+function loanCard(l, st, compact = false) {
+  const [cls, label] = loanLabel(st);
+  const pct = Math.min(100, Math.round((st.paid / l.tenor) * 100));
+  const canPay = !st.done && !st.paidThisMonth;
+  return `<div class="loan ${st.done ? 'is-done' : ''} ${compact ? 'compact' : ''}" data-loan="${l.id}" tabindex="0">
+    <div class="loan-top">
+      <span class="loan-ico">${esc(l.icon || '💳')}</span>
+      <span class="loan-info"><b>${esc(l.name)}</b><small>${esc([l.lender, `${fmt(l.amount)}/bln`].filter(Boolean).join(' · '))}</small></span>
+      <span class="loan-status ${cls}">${label}</span>
+    </div>
+    ${compact ? '' : `<div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="loan-meta"><span>${st.paid} dari ${l.tenor} bulan</span><span>${st.done ? 'Selesai' : `Sisa <b class="money-val">${fmt(st.remaining)}</b>`}</span></div>
+    ${st.end && !st.done ? `<div class="loan-meta muted-line"><span>Perkiraan lunas</span><span>${dFmt(st.end, { month: 'long', year: 'numeric' })}</span></div>` : ''}`}
+    ${canPay ? `<button class="btn-primary pay-btn" data-pay="${l.id}">Bayar ${fmt(l.amount)}</button>` : ''}
+  </div>`;
+}
+function renderLoans() {
+  const items = loans.map((l) => ({ l, st: loanStatus(l) })).sort(loanOrder);
+  const active = items.filter((x) => !x.st.done);
+  setMoney($('#loanMonthly'), active.reduce((a, x) => a + x.l.amount, 0));
+  setMoney($('#loanLeft'), active.reduce((a, x) => a + x.st.remaining, 0));
+  const next = active.find((x) => !x.st.paidThisMonth);
+  $('#loanSumFoot').innerHTML = items.length
+    ? `<span>${active.length} aktif${items.length - active.length ? ` · ${items.length - active.length} lunas` : ''}</span>` +
+      (next ? `<span>Berikutnya: <b>${esc(next.l.name)}</b> ${dFmt(next.st.due)}</span>` : '<span>Semua cicilan bulan ini sudah dibayar ✓</span>')
+    : '<span>Catat cicilanmu supaya tidak ada yang terlewat.</span>';
+  $('#loans').innerHTML = items.length ? items.map((x) => loanCard(x.l, x.st)).join('')
+    : `<div class="empty"><div class="empty-art" aria-hidden="true">💳</div><p>Belum ada cicilan.</p>
+       <button class="btn-primary small-btn" id="emptyLoanBtn" type="button">+ Tambah cicilan pertama</button></div>`;
+  // Beranda: 2 cicilan terdekat yang belum dibayar bulan ini
+  const upcoming = active.filter((x) => !x.st.paidThisMonth).slice(0, 2);
+  $('#homeLoansBlock').hidden = !upcoming.length;
+  $('#homeLoans').innerHTML = upcoming.map((x) => loanCard(x.l, x.st, true)).join('');
+  // Titik merah di menu: ada yang terlambat / jatuh tempo ≤ 3 hari
+  $('#loanDot').hidden = !active.some((x) => !x.st.paidThisMonth && x.st.days <= 3);
+}
+function payLoan(id) {
+  const l = loans.find((x) => x.id === id); if (!l) return;
+  const st = loanStatus(l);
+  const acc = accById(l.account) ? l.account : payrollAcc().id;
+  const tid = uid(); freshId = tid;
+  txs.push({ id: tid, created: Date.now(), type: 'out', category: 'cicilan', loan: l.id, amount: l.amount, account: acc,
+    date: todayISO(), note: `${l.name} · ke-${st.paid + 1}/${l.tenor}` });
+  save(); render(); buzz();
+  if (st.paid + 1 >= l.tenor) { confetti(140); setTimeout(() => toast(`🎉 ${l.name} LUNAS! Selamat!`), 300); }
+  else { confetti(30); toast(`✓ Cicilan ${l.name} ke-${st.paid + 1} dibayar dari ${accById(acc).name}`); }
+}
+function onLoanClick(e) {
+  const pay = e.target.closest('[data-pay]');
+  if (pay) { e.stopPropagation(); payLoan(pay.dataset.pay); return; }
+  if (e.target.closest('#emptyLoanBtn')) { openLoanForm(); return; }
+  const card = e.target.closest('[data-loan]');
+  if (card) openLoanForm(loans.find((x) => x.id === card.dataset.loan));
+}
+$('#loans').addEventListener('click', onLoanClick);
+$('#homeLoans').addEventListener('click', onLoanClick);
+$('#addLoanBtn').addEventListener('click', () => openLoanForm());
+
+// Form cicilan
+let editingLoanId = null;
+function loanFormSummary() {
+  const amount = num($('#loanAmount').value), tenor = num($('#loanTenor').value), before = num($('#loanPaidBefore').value);
+  if (!amount || !tenor) { $('#loanSummary').innerHTML = ''; return; }
+  const extra = editingLoanId ? loanPayments(loans.find((x) => x.id === editingLoanId)).length : 0;
+  const left = Math.max(0, tenor - before - extra);
+  $('#loanSummary').innerHTML = `Total ${fmt(amount * tenor)} dalam ${tenor} bulan` +
+    `<br>Sisa <b>${left} bulan · ${fmt(left * amount)}</b>` + (before + extra > tenor ? '<span class="warn">⚠️ Sudah dibayar melebihi tenor.</span>' : '');
+}
+function openLoanForm(l = null) {
+  editingLoanId = l?.id || null;
+  $('#loanTitle').textContent = l ? 'Ubah cicilan' : 'Tambah cicilan';
+  $('#loanIcon').value = l?.icon || '💳';
+  $('#loanName').value = l?.name || '';
+  $('#loanLender').value = l?.lender || '';
+  $('#loanAmount').value = money(l?.amount);
+  $('#loanTenor').value = money(l?.tenor);
+  $('#loanPaidBefore').value = money(l?.paidBefore);
+  const due = l?.due || new Date().getDate();
+  $('#loanDue').innerHTML = Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === due ? 'selected' : ''}>Tanggal ${d}</option>`).join('');
+  accOptions($('#loanAccount'), l?.account && accById(l.account) ? l.account : payrollAcc().id);
+  $('#loanPaidThisMonth').checked = l?.paidMonth === monthKey(new Date());
+  $('#loanPaidThisMonth').closest('label').hidden = !!(l && loanPayments(l).some((t) => t.date.startsWith(monthKey(new Date()))));
+  $('#loanDeleteBtn').hidden = !l;
+  loanFormSummary();
+  $('#loanDialog').showModal();
+  if (!l) setTimeout(() => $('#loanName').focus(), 300);
+}
+['#loanAmount', '#loanTenor', '#loanPaidBefore'].forEach((s) => $(s).addEventListener('input', loanFormSummary));
+$('#loanIcons').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) $('#loanIcon').value = b.textContent; });
+$('#loanForm').addEventListener('submit', (e) => {
+  const fail = (msg, sel) => { e.preventDefault(); toast(msg); $(sel).focus(); };
+  const name = $('#loanName').value.trim();
+  const amount = num($('#loanAmount').value), tenor = num($('#loanTenor').value), paidBefore = num($('#loanPaidBefore').value);
+  if (!name) return fail('Isi nama cicilan', '#loanName');
+  if (!amount) return fail('Isi cicilan per bulan', '#loanAmount');
+  if (!tenor) return fail('Isi tenor (berapa bulan)', '#loanTenor');
+  if (paidBefore > tenor) return fail('"Sudah dibayar" tidak boleh melebihi tenor', '#loanPaidBefore');
+  const key = monthKey(new Date());
+  const old = editingLoanId && loans.find((x) => x.id === editingLoanId);
+  const data = {
+    name, icon: [...($('#loanIcon').value.trim() || '💳')].slice(0, 2).join(''), lender: $('#loanLender').value.trim(),
+    amount, tenor, paidBefore, due: Number($('#loanDue').value), account: $('#loanAccount').value,
+    paidMonth: $('#loanPaidThisMonth').checked ? key : (old?.paidMonth === key ? null : old?.paidMonth || null),
+  };
+  if (old) Object.assign(old, data); else loans.push({ id: uid(), created: Date.now(), ...data });
+  save(); render(); toast(old ? 'Cicilan diperbarui' : `💳 Cicilan ${name} ditambahkan`);
+});
+$('#loanDeleteBtn').addEventListener('click', () => {
+  const l = loans.find((x) => x.id === editingLoanId);
+  const n = loanPayments(l).length;
+  if (!confirm(n ? `Hapus cicilan "${l.name}"?\n\n${n} pembayaran yang sudah tercatat tetap ada di riwayat sebagai pengeluaran.` : `Hapus cicilan "${l.name}"?`)) return;
+  loans = loans.filter((x) => x.id !== l.id);
+  save(); render(); $('#loanDialog').close(); toast('Cicilan dihapus');
+});
+
 // ---------- Bagi gaji ----------
 function renderSplit() {
   const from = $('#splitFrom').value;
@@ -1183,7 +1377,7 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 $('#exportBtn').addEventListener('click', () =>
-  download(`keuangan-${todayISO()}.json`, JSON.stringify({ version: 4, accounts, sources: CATEGORIES.in, stocks, txs }, null, 2), 'application/json'));
+  download(`keuangan-${todayISO()}.json`, JSON.stringify({ version: 5, accounts, sources: CATEGORIES.in, stocks, loans, txs }, null, 2), 'application/json'));
 $('#exportCsvBtn').addEventListener('click', () => {
   const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
   const JENIS = { in: 'Pemasukan', out: 'Pengeluaran', transfer: 'Transfer', buy: 'Beli', sell: 'Jual', div: 'Dividen saham' };
@@ -1211,6 +1405,9 @@ $('#importFile').addEventListener('change', async (e) => {
         .forEach((c) => CATEGORIES.in.push(c.slice(0, 4)));
       rebuildCatMap();
     }
+    if (Array.isArray(data.loans)) {
+      data.loans.filter((l) => l && l.id && l.name && Number.isFinite(l.amount) && !loans.some((x) => x.id === l.id)).forEach((l) => loans.push(l));
+    }
     if (data.stocks && typeof data.stocks === 'object') {
       for (const [c, v] of Object.entries(data.stocks)) if (!stocks[c] && v && Number.isFinite(v.price)) stocks[c] = v;
     }
@@ -1226,7 +1423,7 @@ $('#importFile').addEventListener('change', async (e) => {
 });
 
 // ---------- PWA ----------
-const APP_VERSION = '15 · 1 Des 2026';
+const APP_VERSION = '16 · 1 Des 2026';
 $('#appVersion').textContent = APP_VERSION;
 let swReg = null;
 if ('serviceWorker' in navigator) {
@@ -1264,3 +1461,4 @@ $('#installBtn').addEventListener('click', async () => {
 window.addEventListener('appinstalled', () => { $('#installBtn').hidden = true; toast('Aplikasi terpasang'); });
 
 render();
+showPage(location.hash.slice(1) || 'home');

@@ -27,6 +27,11 @@
     <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v8a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2v-8Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="4" cy="6" r="1.3" fill="currentColor"/><circle cx="4" cy="12" r="1.3" fill="currentColor"/><circle cx="4" cy="18" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 17l5-5 4 4 8-8M15 8h5v5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3 10h18M7 15h4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="19" cy="12" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   </svg>
 
@@ -47,55 +52,139 @@
   </header>
 
   <main>
-    <section class="hero reveal">
-      <div class="hero-glow" aria-hidden="true"></div>
-      <small>Total kekayaan</small>
-      <strong id="netWorth" class="money-val">Rp0</strong>
-      <div class="split-bar" aria-hidden="true"><i id="splitCash"></i><i id="splitStock"></i><i id="splitCrypto"></i></div>
-      <div class="hero-foot">
-        <span><i class="dot-cash"></i>Saldo kas <b id="totalBalance">Rp0</b></span>
-        <span><i class="dot-stock"></i>Saham <b id="heroStock">Rp0</b> <em id="heroStockPl" class="pl"></em></span>
-        <span id="heroCryptoRow" hidden><i class="dot-crypto"></i>Kripto <b id="heroCrypto">Rp0</b> <em id="heroCryptoPl" class="pl"></em></span>
-      </div>
-    </section>
-
-    <nav class="quick reveal" aria-label="Aksi cepat">
-      <button data-quick="in"><span class="q-ico in"><svg><use href="#i-in"/></svg></span>Masuk</button>
-      <button data-quick="out"><span class="q-ico out"><svg><use href="#i-out"/></svg></span>Keluar</button>
-      <button data-quick="transfer"><span class="q-ico tr"><svg><use href="#i-transfer"/></svg></span>Transfer</button>
-      <button id="splitBtn"><span class="q-ico split"><svg><use href="#i-split"/></svg></span>Bagi gaji</button>
-    </nav>
-
-    <section id="safeCard" class="safe reveal" hidden>
-      <div class="safe-top">
-        <span class="safe-ico" aria-hidden="true">🛡️</span>
-        <div class="safe-main">
-          <small>Aman dipakai hari ini</small>
-          <strong id="safeToday" class="money-val">Rp0</strong>
+    <!-- ================= BERANDA ================= -->
+    <section class="page" data-page="home" id="page-home">
+      <section class="hero reveal">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="hero-glow two" aria-hidden="true"></div>
+        <small>Total kekayaan</small>
+        <strong id="netWorth" class="money-val">Rp0</strong>
+        <div class="split-bar" aria-hidden="true"><i id="splitCash"></i><i id="splitStock"></i><i id="splitCrypto"></i></div>
+        <div class="hero-foot">
+          <span><i class="dot-cash"></i>Saldo kas <b id="totalBalance">Rp0</b></span>
+          <span><i class="dot-stock"></i>Saham <b id="heroStock">Rp0</b> <em id="heroStockPl" class="pl"></em></span>
+          <span id="heroCryptoRow" hidden><i class="dot-crypto"></i>Kripto <b id="heroCrypto">Rp0</b> <em id="heroCryptoPl" class="pl"></em></span>
         </div>
-        <span id="safeDays" class="safe-days"></span>
-      </div>
-      <div class="bar"><i id="safeBar"></i></div>
-      <p id="safeInfo" class="safe-info"></p>
+      </section>
+
+      <nav class="quick reveal" aria-label="Aksi cepat">
+        <button data-quick="in"><span class="q-ico in"><svg><use href="#i-in"/></svg></span>Masuk</button>
+        <button data-quick="out"><span class="q-ico out"><svg><use href="#i-out"/></svg></span>Keluar</button>
+        <button data-quick="transfer"><span class="q-ico tr"><svg><use href="#i-transfer"/></svg></span>Transfer</button>
+        <button id="splitBtn"><span class="q-ico split"><svg><use href="#i-split"/></svg></span>Bagi gaji</button>
+      </nav>
+
+      <section id="safeCard" class="safe reveal" hidden>
+        <div class="safe-top">
+          <span class="safe-ico" aria-hidden="true">🛡️</span>
+          <div class="safe-main">
+            <small>Aman dipakai hari ini</small>
+            <strong id="safeToday" class="money-val">Rp0</strong>
+          </div>
+          <span id="safeDays" class="safe-days"></span>
+        </div>
+        <div class="bar"><i id="safeBar"></i></div>
+        <p id="safeInfo" class="safe-info"></p>
+      </section>
+
+      <section class="block reveal" id="homeLoansBlock" hidden>
+        <div class="block-head">
+          <h2>Cicilan terdekat</h2>
+          <button class="link-btn" data-goto="cicilan">Lihat semua</button>
+        </div>
+        <div id="homeLoans" class="home-loans"></div>
+      </section>
+
+      <section class="block reveal">
+        <div class="block-head">
+          <h2>Bulan ini</h2>
+          <button class="link-btn" data-goto="transaksi">Detail</button>
+        </div>
+        <div class="mini-stats">
+          <div class="mini in"><small>Pemasukan</small><b id="homeIn" class="money-val">Rp0</b></div>
+          <div class="mini out"><small>Pengeluaran</small><b id="homeOut" class="money-val">Rp0</b></div>
+        </div>
+      </section>
+
+      <section class="block reveal">
+        <div class="block-head">
+          <h2>Saldo Kas</h2>
+          <button id="addAccountBtn" class="link-btn">+ Tambah</button>
+        </div>
+        <div id="accounts" class="accounts"></div>
+      </section>
+
+      <section class="block reveal">
+        <div class="block-head">
+          <h2>Transaksi terakhir</h2>
+          <button class="link-btn" data-goto="transaksi">Semua</button>
+        </div>
+        <div class="card-list"><ul id="recentList" class="tx-list"></ul>
+          <p id="recentEmpty" class="muted small empty-line">Belum ada transaksi. Ketuk <b>+</b> untuk mencatat.</p></div>
+      </section>
     </section>
 
-    <section class="block reveal">
-      <div class="block-head">
-        <h2>Saldo Kas</h2>
-        <button id="addAccountBtn" class="link-btn">+ Tambah</button>
+    <!-- ================= TRANSAKSI ================= -->
+    <section class="page" data-page="transaksi" id="page-transaksi" hidden>
+      <header class="page-head">
+        <h1>Transaksi</h1>
+        <div class="month-nav">
+          <button id="prevMonth" class="icon-btn sm" aria-label="Bulan sebelumnya"><svg><use href="#i-chev-l"/></svg></button>
+          <span id="monthLabel"></span>
+          <button id="nextMonth" class="icon-btn sm" aria-label="Bulan berikutnya"><svg><use href="#i-chev-r"/></svg></button>
+        </div>
+      </header>
+      <div class="stats reveal">
+        <div class="stat in"><small>Pemasukan</small><strong id="totalIn" class="money-val">Rp0</strong></div>
+        <div class="stat out"><small>Pengeluaran</small><strong id="totalOut" class="money-val">Rp0</strong></div>
+        <div class="stat net"><small>Selisih <span class="muted">· transfer & investasi tidak dihitung</span></small><strong id="net" class="money-val">Rp0</strong></div>
       </div>
-      <div id="accounts" class="accounts"></div>
+
+      <div class="segment reveal" role="tablist" aria-label="Tampilan transaksi">
+        <button role="tab" data-sub="riwayat" aria-selected="true">Riwayat</button>
+        <button role="tab" data-sub="analisis" aria-selected="false">Analisis</button>
+      </div>
+
+      <div data-subpage="riwayat">
+        <section class="panel reveal">
+          <label class="search">
+            <svg><use href="#i-search"/></svg>
+            <input id="search" type="search" placeholder="Cari transaksi…" aria-label="Cari transaksi">
+          </label>
+          <div id="chips" class="chips" role="tablist" aria-label="Filter rekening"></div>
+          <ul id="list" class="tx-list"></ul>
+          <div id="empty" class="empty">
+            <div class="empty-art" aria-hidden="true">🪙</div>
+            <p id="emptyText">Belum ada transaksi bulan ini.</p>
+          </div>
+        </section>
+      </div>
+
+      <div data-subpage="analisis" hidden>
+        <section class="panel reveal">
+          <div class="block-head">
+            <h2>Pemasukan per sumber</h2>
+            <button id="addSourceBtn" class="link-btn">+ Sumber</button>
+          </div>
+          <div id="sources"></div>
+        </section>
+        <section class="panel reveal">
+          <div class="block-head"><h2>Pengeluaran per kategori</h2></div>
+          <div id="breakdown"></div>
+        </section>
+      </div>
     </section>
 
-    <section class="block reveal">
-      <div class="block-head">
-        <h2>Investasi</h2>
+    <!-- ================= INVESTASI ================= -->
+    <section class="page" data-page="investasi" id="page-investasi" hidden>
+      <header class="page-head">
+        <h1>Investasi</h1>
         <div class="head-links">
           <button id="existingBtn" class="link-btn">+ Aset lama</button>
           <button id="priceBtn" class="link-btn">Update harga</button>
         </div>
-      </div>
-      <div class="invest">
+      </header>
+      <div class="invest reveal">
         <div class="invest-sum">
           <div><small>Nilai pasar</small><strong id="stockValue" class="money-val">Rp0</strong></div>
           <div class="invest-pl"><small>Untung / rugi</small><strong id="stockPl" class="pl">Rp0</strong></div>
@@ -106,76 +195,78 @@
           <span>Dividen <b id="stockDiv">Rp0</b></span>
         </div>
         <div id="investSplit" class="invest-split"></div>
-        <div id="holdings"></div>
         <div class="invest-actions">
           <button class="btn-ghost" data-trade="buy">📈 Beli</button>
           <button class="btn-ghost" data-trade="sell">💹 Jual</button>
           <button class="btn-ghost" data-trade="div">💸 Dividen</button>
         </div>
       </div>
+      <section class="panel reveal holdings-panel">
+        <div id="holdings"></div>
+      </section>
     </section>
 
-    <section class="block reveal">
-      <div class="block-head">
-        <h2>Ringkasan</h2>
-        <div class="month-nav">
-          <button id="prevMonth" class="icon-btn sm" aria-label="Bulan sebelumnya"><svg><use href="#i-chev-l"/></svg></button>
-          <span id="monthLabel"></span>
-          <button id="nextMonth" class="icon-btn sm" aria-label="Bulan berikutnya"><svg><use href="#i-chev-r"/></svg></button>
+    <!-- ================= CICILAN ================= -->
+    <section class="page" data-page="cicilan" id="page-cicilan" hidden>
+      <header class="page-head">
+        <h1>Cicilan</h1>
+        <button id="addLoanBtn" class="link-btn">+ Tambah</button>
+      </header>
+      <section class="loan-sum reveal">
+        <div><small>Total per bulan</small><strong id="loanMonthly" class="money-val">Rp0</strong></div>
+        <div><small>Sisa utang</small><strong id="loanLeft" class="money-val">Rp0</strong></div>
+        <div class="loan-sum-foot" id="loanSumFoot"></div>
+      </section>
+      <div id="loans" class="loans"></div>
+    </section>
+
+    <!-- ================= LAINNYA ================= -->
+    <section class="page" data-page="lainnya" id="page-lainnya" hidden>
+      <header class="page-head"><h1>Lainnya</h1></header>
+
+      <section class="panel reveal">
+        <div class="block-head"><h2>Profil</h2></div>
+        <button class="menu-row" id="profileBtn">
+          <span class="menu-ico">👤</span>
+          <span class="menu-text"><b id="profileName">—</b><small id="profilePayday">Gajian tanggal 25</small></span>
+          <svg class="chev"><use href="#i-chev-r"/></svg>
+        </button>
+        <button class="menu-row" id="privacyRow">
+          <span class="menu-ico">🙈</span>
+          <span class="menu-text"><b>Mode privasi</b><small>Samarkan semua nominal</small></span>
+          <span class="switch" id="privacySwitch" aria-hidden="true"><i></i></span>
+        </button>
+      </section>
+
+      <section class="panel reveal">
+        <div class="block-head"><h2>Data & cadangan</h2></div>
+        <p class="muted small">Data tersimpan di perangkat ini. Ekspor untuk cadangan atau pindah perangkat.</p>
+        <div class="row">
+          <button id="exportBtn" class="btn-ghost">Ekspor JSON</button>
+          <button id="exportCsvBtn" class="btn-ghost">Ekspor CSV</button>
+          <label class="btn-ghost file">Impor JSON<input id="importFile" type="file" accept="application/json" hidden></label>
         </div>
-      </div>
-      <div class="stats">
-        <div class="stat in"><small>Pemasukan</small><strong id="totalIn" class="money-val">Rp0</strong></div>
-        <div class="stat out"><small>Pengeluaran</small><strong id="totalOut" class="money-val">Rp0</strong></div>
-        <div class="stat net"><small>Selisih <span class="muted">· transfer & jual-beli saham tidak dihitung</span></small><strong id="net" class="money-val">Rp0</strong></div>
-      </div>
-    </section>
+      </section>
 
-    <section class="panel reveal">
-      <div class="block-head">
-        <h2>Pemasukan per sumber</h2>
-        <button id="addSourceBtn" class="link-btn">+ Sumber</button>
-      </div>
-      <div id="sources"></div>
-    </section>
-
-    <section class="panel reveal">
-      <div class="block-head"><h2>Pengeluaran per kategori</h2></div>
-      <div id="breakdown"></div>
-    </section>
-
-    <section class="panel reveal">
-      <div class="block-head">
-        <h2>Transaksi</h2>
-      </div>
-      <label class="search">
-        <svg><use href="#i-search"/></svg>
-        <input id="search" type="search" placeholder="Cari transaksi…" aria-label="Cari transaksi">
-      </label>
-      <div id="chips" class="chips" role="tablist" aria-label="Filter rekening"></div>
-      <ul id="list"></ul>
-      <div id="empty" class="empty">
-        <div class="empty-art" aria-hidden="true">🪙</div>
-        <p id="emptyText">Belum ada transaksi bulan ini.</p>
-      </div>
-    </section>
-
-    <section class="panel reveal">
-      <div class="block-head"><h2>Data & cadangan</h2></div>
-      <p class="muted small">Data tersimpan di perangkat ini. Ekspor untuk cadangan atau pindah perangkat.</p>
-      <div class="row">
-        <button id="exportBtn" class="btn-ghost">Ekspor JSON</button>
-        <button id="exportCsvBtn" class="btn-ghost">Ekspor CSV</button>
-        <label class="btn-ghost file">Impor JSON<input id="importFile" type="file" accept="application/json" hidden></label>
-      </div>
-      <div class="version-row">
-        <span class="muted small">Versi aplikasi <b id="appVersion"></b></span>
-        <button id="checkUpdateBtn" class="link-btn">Cek pembaruan</button>
-      </div>
+      <section class="panel reveal">
+        <div class="version-row">
+          <span class="muted small">Versi aplikasi <b id="appVersion"></b></span>
+          <button id="checkUpdateBtn" class="link-btn">Cek pembaruan</button>
+        </div>
+      </section>
     </section>
   </main>
 
-  <button id="addBtn" class="fab" aria-label="Tambah transaksi"><svg><use href="#i-plus"/></svg></button>
+  <!-- Navigasi bawah -->
+  <nav class="tabbar" aria-label="Menu utama">
+    <button data-tab="home" aria-current="page"><svg><use href="#i-home"/></svg><span>Beranda</span></button>
+    <button data-tab="transaksi"><svg><use href="#i-list"/></svg><span>Transaksi</span></button>
+    <button data-tab="investasi"><svg><use href="#i-chart"/></svg><span>Investasi</span></button>
+    <button data-tab="cicilan"><svg><use href="#i-card"/></svg><span>Cicilan</span><i class="tab-dot" id="loanDot" hidden></i></button>
+    <button data-tab="lainnya"><svg><use href="#i-more"/></svg><span>Lainnya</span></button>
+  </nav>
+
+  <button id="addBtn" class="fab" aria-label="Tambah"><svg><use href="#i-plus"/></svg></button>
 
   <!-- Nama pengguna -->
   <dialog id="nameDialog" class="sheet">
@@ -426,6 +517,57 @@
         <span class="spacer"></span>
         <button type="button" class="btn-ghost" data-close>Batal</button>
         <button type="submit" class="btn-primary">Simpan harga</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Cicilan -->
+  <dialog id="loanDialog" class="sheet">
+    <form id="loanForm" method="dialog" class="sheet-form">
+      <div class="grabber" aria-hidden="true"></div>
+      <h2 id="loanTitle">Tambah cicilan</h2>
+      <div class="src-name-row">
+        <label class="icon-label">Ikon
+          <input id="loanIcon" maxlength="4" class="icon-input" autocomplete="off">
+        </label>
+        <label>Nama cicilan
+          <input id="loanName" required maxlength="40" autocomplete="off" placeholder="mis. Motor, iPhone, KPR">
+        </label>
+      </div>
+      <div class="icon-pick" id="loanIcons">
+        <button type="button">🏍️</button><button type="button">🚗</button><button type="button">🏠</button><button type="button">📱</button>
+        <button type="button">💻</button><button type="button">💳</button><button type="button">🎓</button><button type="button">🛋️</button>
+        <button type="button">🏦</button><button type="button">🛒</button>
+      </div>
+      <label>Pemberi pinjaman <small class="muted">opsional</small>
+        <input id="loanLender" maxlength="40" autocomplete="off" placeholder="mis. Adira, Kredivo, BCA">
+      </label>
+      <div class="two">
+        <label>Cicilan per bulan (Rp)
+          <input id="loanAmount" inputmode="numeric" class="money" placeholder="0">
+        </label>
+        <label>Tenor (bulan)
+          <input id="loanTenor" inputmode="numeric" class="money" placeholder="mis. 24">
+        </label>
+      </div>
+      <div class="two">
+        <label>Sudah dibayar (bulan)
+          <input id="loanPaidBefore" inputmode="numeric" class="money" placeholder="0">
+        </label>
+        <label>Jatuh tempo tiap tanggal
+          <select id="loanDue"></select>
+        </label>
+      </div>
+      <label>Dibayar dari rekening
+        <select id="loanAccount"></select>
+      </label>
+      <label class="check"><input id="loanPaidThisMonth" type="checkbox"><span>Cicilan bulan ini sudah dibayar (sebelum pakai aplikasi)</span></label>
+      <div id="loanSummary" class="trade-sum"></div>
+      <div class="row end">
+        <button type="button" id="loanDeleteBtn" class="btn-danger" hidden>Hapus</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn-ghost" data-close>Batal</button>
+        <button type="submit" class="btn-primary">Simpan</button>
       </div>
     </form>
   </dialog>
